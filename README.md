@@ -95,8 +95,8 @@ See `docs/study_design.md` for full details.
 ## Installation
 
 ```bash
-git clone https://github.com/ugurcanvurgun/sdoh-llm-analysis.git
-cd sdoh-llm-analysis
+git clone https://github.com/ugurcanvurgun/sdoh-llm-clinical-notes.git
+cd sdoh-llm-clinical-notes
 pip install -r requirements.txt
 ```
 
