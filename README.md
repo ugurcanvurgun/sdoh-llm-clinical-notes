@@ -4,7 +4,7 @@ This repository is the methods and code companion for the manuscript:
 
 > Huang A\*, Vurgun U\*, Thompson A, Kuo P, Ye M, Batugo A, Smith AM, Xia C, Mowery D\*\*, Ky B\*\*. *Large Language Models to Define Social Determinants of Health from Patient-Reported vs. Clinician-Documented Measures.* University of Pennsylvania, 2026.
 
-The repository contains the reusable prompt templates, modular analysis pipeline, evaluation code, and documentation needed to reproduce or adapt the study workflow. **No clinical data, intermediate outputs, figures, or manuscript results are included** because the underlying study involved protected health information.
+The repository contains the reusable prompt templates, modular analysis pipeline, evaluation code, and documentation needed to reproduce or adapt the study workflow. 
 
 ---
 
