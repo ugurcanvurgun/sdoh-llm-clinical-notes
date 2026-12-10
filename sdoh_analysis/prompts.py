@@ -64,3 +64,4 @@ def fill_prompt(domain: str, note_text: str,
     """Return a ready-to-send prompt with the note text substituted in."""
     template = get_prompt(domain, prompts)
     return template.format(text=note_text)
+

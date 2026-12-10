@@ -6,6 +6,10 @@ This script demonstrates the main workflows without requiring real clinical
 data or API credentials.
 """
 
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from sdoh_analysis import (
     SDOHConfig,
     SDOHEvaluator,
@@ -75,3 +79,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

@@ -35,6 +35,7 @@ MODEL_CONFIGS: Dict[str, ModelConfig] = {
     "openai-gpt-4o-mini-chat": ModelConfig(
         temperature=0.1, max_tokens=2000, model_type="mini"
     ),
+    # Historical alias only: verify underlying o3/o3-mini identity in run records.
     "openai-o3-mini-chat": ModelConfig(
         max_tokens=4000, supports_temperature=False, model_type="reasoning"
     ),
@@ -52,8 +53,7 @@ MODEL_CONFIGS: Dict[str, ModelConfig] = {
 # ---------------------------------------------------------------------------
 
 PERFORMANCE_THRESHOLDS = {
-    "clinical_deployment": {"accuracy": 0.90, "kappa": 0.80},
-    "research_acceptable": {"accuracy": 0.80, "kappa": 0.60},
+    "study_benchmark": {"accuracy": 0.80, "kappa": 0.60},
 }
 
 
@@ -64,9 +64,9 @@ PERFORMANCE_THRESHOLDS = {
 BATCH_STRUCTURE = {
     1: {"role": "development", "patients": 19, "notes": 191},
     2: {"role": "validation", "patients": 18, "notes": 211},
-    3: {"role": "validation", "patients": 20, "notes": 267},
+    3: {"role": "validation", "patients": 20, "notes": 266},
     4: {"role": "validation", "patients": 20, "notes": 233},
-    5: {"role": "validation", "patients": 20, "notes": 251},
+    5: {"role": "validation", "patients": 20, "notes": 250},
 }
 
 
@@ -111,8 +111,11 @@ class SDOHConfig:
 
     # ----- analysis parameters -------------------------------------------
     num_patients: Optional[int] = None  # None = all patients
-    temperature: float = 0.1
-    max_tokens: int = 4000
+    # Optional runtime overrides. None preserves endpoint-specific settings.
+    temperature: Optional[float] = None
+    max_tokens: Optional[int] = None
+    patient_max_tokens: Optional[int] = None
+    model_configs: Optional[Dict[str, ModelConfig]] = None
 
     # ----- SDOH domains --------------------------------------------------
     sdoh_categories: List[str] = None
@@ -125,6 +128,8 @@ class SDOHConfig:
     default_labels: Dict[str, str] = None
 
     def __post_init__(self):
+        if self.model_configs is None:
+            self.model_configs = dict(MODEL_CONFIGS)
         if self.models_to_test is None:
             self.models_to_test = [
                 "openai-gpt-4-1",
@@ -176,3 +181,4 @@ class SDOHConfig:
                 "Food_Insecurity": "Absence",
                 "Physical_Activity": "Inactive",
             }
+

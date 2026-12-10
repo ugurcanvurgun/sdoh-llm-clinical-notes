@@ -1,7 +1,7 @@
 # Adapting this framework to your own data
 
-This repository provides the prompts, analysis code, and evaluation pipeline
-used in the companion manuscript.  Because the underlying study involved
+This repository provides the published final prompts and an updated reusable
+analysis pipeline. Historical inference settings still require verification.  Because the underlying study involved
 protected health information, **no clinical data are included**.
 
 Below are recommendations for adapting the workflow to a new dataset.
@@ -17,8 +17,8 @@ Below are recommendations for adapting the workflow to a new dataset.
 
 ## 2. Review and customise prompts
 
-The prompts in `prompts/sdoh_prompts.json` were iteratively refined through
-three rounds of error analysis on our development set.  You may need to adjust:
+The prompts in `prompts/sdoh_prompts.json` are transcribed from the final
+prompts in Multimedia Appendix 1. See `docs/prompt_provenance.md`.  You may need to adjust:
 
 - **Domain definitions** — align category boundaries with your annotation
   guideline and patient population.
@@ -31,12 +31,13 @@ three rounds of error analysis on our development set.  You may need to adjust:
 
 ## 3. Choose a model and backend
 
-The study evaluated five models via Databricks Model Serving:
+The paper evaluated five models via Databricks Model Serving. The repository
+contains the following endpoint aliases; they are not portable model IDs:
 
 | Endpoint name | Display name | Notes |
 |---|---|---|
 | `openai-gpt-4-1` | GPT-4.1 | Selected primary model |
-| `openai-o3-mini-chat` | GPT-o3 | Reasoning model (no temperature) |
+| `openai-o3-mini-chat` | Unverified historical endpoint | Check deployment records; paper names GPT-o3 |
 | `openai-gpt-5` | GPT-5 | No temperature support |
 | `openai-gpt-5-mini` | GPT-5-mini | No temperature support |
 | `openai-gpt-4o-mini-chat` | GPT-4o-mini | Cost-effective option |
@@ -52,12 +53,28 @@ python scripts/run_sdoh_inference.py \
     --input data/notes.csv \
     --output results/employment.csv \
     --domain Employment \
-    --use-api --model gpt-4.1
+    --use-api --model gpt-4.1 --temperature 0.1 --max-output-tokens 4000
 ```
 
 Or use the Python package programmatically — see `examples/example_usage.py`.
 
-## 5. Evaluate
+The token limit above is an explicit example setting, not a verified historical
+run setting. The CLI uses direct OpenAI calls. For Databricks, instantiate
+`SDOHProcessor(config, backend="databricks")` in the configured institution environment.
+Set `config.max_tokens` for a runtime override and `config.patient_max_tokens`
+for a separate patient-level limit. Temperature overrides apply only to supported
+models. Unknown models require an explicit `config.model_configs` entry.
+Do not infer o3 versus o3-mini from an endpoint alias.
+
+## 5. Parse and evaluate
+
+```bash
+python scripts/parse_predictions.py --input results/employment.csv --output results/predictions.csv
+```
+
+The parser preserves errors as missing predictions with status columns. Resolve
+failures before evaluation. Do not substitute Absence or Inactive for failures.
+
 
 ```bash
 python scripts/evaluate_results.py \
@@ -76,3 +93,4 @@ Our development process used an iterative human-in-the-loop approach:
 4. Re-run and repeat until performance plateaus.
 
 This cycle is described in detail in the Methods section of the manuscript.
+

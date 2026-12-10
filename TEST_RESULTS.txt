@@ -1,0 +1,131 @@
+Offline verification on Python 3.10.12. No live endpoints or patient data used.
+25 regression tests passed. CLI success and failure paths checked.
+The dry-run evaluation error below is expected.
+
+COMMAND: -m unittest discover -s tests -v
+test_batch_counts (test_regressions.ArtifactsTests) ... ok
+test_conversion (test_regressions.ArtifactsTests) ... ok
+test_dry_run_not_prediction (test_regressions.ArtifactsTests) ... ok
+test_full_prompts (test_regressions.ArtifactsTests) ... ok
+test_visualizations (test_regressions.ArtifactsTests) ... ok
+test_batch_aggregation_and_undefined_kappa (test_regressions.EvaluationTests) ... ok
+test_duplicate_and_missing_ids (test_regressions.EvaluationTests) ... ok
+test_explicit_aliases (test_regressions.EvaluationTests) ... ok
+test_invalid_and_missing_labels_rejected (test_regressions.EvaluationTests) ... ok
+test_mcnemar (test_regressions.EvaluationTests) ... ok
+test_missing_reference_domain (test_regressions.EvaluationTests) ... ok
+test_raw_shape_rejected (test_regressions.EvaluationTests) ... ok
+test_same_name_error_extraction (test_regressions.EvaluationTests) ... ok
+test_status_rejected (test_regressions.EvaluationTests) ... ok
+test_thresholds (test_regressions.EvaluationTests) ... ok
+test_unmatched_ids (test_regressions.EvaluationTests) ... ok
+test_valid_metrics (test_regressions.EvaluationTests) ... ok
+test_api_failure_is_missing (test_regressions.ProcessorTests) ... ok
+test_empty_note_preserved (test_regressions.ProcessorTests) ... ok
+test_openai_parameters (test_regressions.ProcessorTests) ... ok
+test_parse_failure_is_missing (test_regressions.ProcessorTests) ... ok
+test_parse_failure_status (test_regressions.ProcessorTests) ... ok
+test_patient_order_and_missing_text (test_regressions.ProcessorTests) ... ok
+test_patient_override (test_regressions.ProcessorTests) ... ok
+test_unknown_model_rejected (test_regressions.ProcessorTests) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 0.308s
+
+OK
+
+
+COMMAND: examples/example_usage.py
+Loaded 5 SDOH prompt templates:
+  - Employment
+  - Financial_Toxicity
+  - Moderate_Severe_Distress
+  - Food_Insecurity
+  - Physical_Activity
+
+--- Filled Employment prompt (first 200 chars) ---
+You are a medical text analysis assistant specializing in social determinants of health.
+Task: Analyze the following medical notes based ONLY on explicit evidence in the text to determine the patient' …
+
+SDOH domains: ['Employment', 'Financial_Toxicity', 'Moderate_Severe_Distress', 'Food_Insecurity', 'Physical_Activity']
+Models to test: ['openai-gpt-4-1', 'openai-o3-mini-chat', 'openai-gpt-5', 'openai-gpt-5-mini', 'openai-gpt-4o-mini-chat']
+Primary model: openai-gpt-4-1
+
+Evaluation results (synthetic):
+  Employment: acc=0.75  κ=0.67  → below_study_benchmark
+  Financial_Toxicity: acc=0.75  κ=0.50  → below_study_benchmark
+
+Performance thresholds: {'study_benchmark': {'accuracy': 0.8, 'kappa': 0.6}}
+Batch structure: {1: {'role': 'development', 'patients': 19, 'notes': 191}, 2: {'role': 'validation', 'patients': 18, 'notes': 211}, 3: {'role': 'validation', 'patients': 20, 'notes': 266}, 4: {'role': 'validation', 'patients': 20, 'notes': 233}, 5: {'role': 'validation', 'patients': 20, 'notes': 250}}
+
+
+COMMAND: scripts/prepare_prompts.py
+Loaded 5 prompts from <workspace>/work/corrected/sdoh-llm-clinical-notes/prompts/sdoh_prompts.json
+
+  Employment
+  Financial_Toxicity
+  Moderate_Severe_Distress
+  Food_Insecurity
+  Physical_Activity
+
+
+COMMAND: scripts/run_sdoh_inference.py --input <workspace>/work/cli-check/notes.csv --output <workspace>/work/cli-check/dry.csv --domain Employment
+Wrote 1 rows → <workspace>/work/cli-check/dry.csv
+
+
+COMMAND: scripts/parse_predictions.py --input <workspace>/work/cli-check/dry.csv --output <workspace>/work/cli-check/dry_parsed.csv
+Wrote 1 records; failures remain explicit in status columns
+
+
+COMMAND: scripts/evaluate_results.py --predictions <workspace>/work/cli-check/dry_parsed.csv --gold <workspace>/work/cli-check/gold.csv
+Traceback (most recent call last):
+  File "<workspace>/work/corrected/sdoh-llm-clinical-notes/scripts/evaluate_results.py", line 72, in <module>
+    raise SystemExit(main())
+  File "<workspace>/work/corrected/sdoh-llm-clinical-notes/scripts/evaluate_results.py", line 48, in main
+    results = evaluator.evaluate(pred_df, gold_df, merge_key=args.merge_key)
+  File "<workspace>/work/corrected/sdoh-llm-clinical-notes/sdoh_analysis/evaluator.py", line 119, in evaluate
+    raise ValueError(f"{domain}: non-ok inference status; resolve failures before evaluation")
+ValueError: Employment: non-ok inference status; resolve failures before evaluation
+
+
+COMMAND: scripts/parse_predictions.py --input <workspace>/work/cli-check/raw.csv --output <workspace>/work/cli-check/pred.csv
+Wrote 2 records; failures remain explicit in status columns
+
+
+COMMAND: scripts/evaluate_results.py --predictions <workspace>/work/cli-check/pred.csv --gold <workspace>/work/cli-check/gold.csv --output <workspace>/work/cli-check/metrics.json
+{
+  "Employment": {
+    "accuracy": 1.0,
+    "kappa": 1.0,
+    "per_class": {
+      "Employed": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 1
+      },
+      "Retired": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 1
+      }
+    },
+    "macro": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "weighted": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "n": 2
+  }
+}
+
+Saved → <workspace>/work/cli-check/metrics.json
+
+
+Representative plots rendered and visually inspected.
