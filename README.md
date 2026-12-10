@@ -1,16 +1,20 @@
-# Large Language Models to Define Social Determinants of Health from Patient-Reported vs. Clinician-Documented Measures
+# Extraction of Social Determinants of Health From Patient-Reported and Clinician-Documented Measures Using Large Language Models: Algorithm Development and Validation
 
-This repository is the methods and code companion for the manuscript:
+This repository accompanies the paper published in **JMIR Medical Informatics** on **November 30, 2026**.
 
-> Huang A\*, Vurgun U\*, Thompson A, Kuo P, Ye M, Batugo A, Smith AM, Xia C, Mowery D\*\*, Ky B\*\*. *Large Language Models to Define Social Determinants of Health from Patient-Reported vs. Clinician-Documented Measures.* University of Pennsylvania, 2026.
+> Huang A, Vurgun U, Thompson A, Kuo P, Ye M, Batugo A, Smith AM, Xia C, Mowery D, Ky B. Extraction of Social Determinants of Health From Patient-Reported and Clinician-Documented Measures Using Large Language Models: Algorithm Development and Validation. *JMIR Med Inform*. 2026;14:e99147. doi:[10.2196/99147](https://doi.org/10.2196/99147).
 
-The repository contains the reusable prompt templates, modular analysis pipeline, evaluation code, and documentation needed to reproduce or adapt the study workflow. 
+Anran Huang and Ugurcan Vurgun are co-first authors. Danielle Mowery and Bonnie Ky are co-senior authors.
+
+[Read the paper](https://medinform.jmir.org/2026/1/e99147) | [PDF](https://medinform.jmir.org/2026/1/e99147/PDF)
+
+The repository provides prompt templates, analysis modules, evaluation code, and workflow documentation. The clinical dataset is not public. Reproducing the published results requires access to the study data and the original inference configuration.
 
 ---
 
 ## Important note on inference infrastructure
 
-All LLM inference in this study was performed through **Databricks Model Serving endpoints on the Penn Medicine Databricks platform** — a HIPAA-compliant, institutionally managed environment. Clinical notes were **not** sent to external OpenAI APIs. The model endpoint names (e.g. `openai-gpt-4-1`) refer to Databricks-hosted serving endpoints that route to OpenAI models within the Penn Medicine Azure environment.
+The published study used **Penn Medicine Microsoft Azure Databricks Model Serving endpoints** within the institution's secure, HIPAA-compliant environment. Endpoint names in the code are deployment-specific identifiers.
 
 The code also includes an optional OpenAI-client backend (`backend="openai"`) for researchers who wish to use the OpenAI API directly with their own non-PHI data. This was **not** the backend used for any results reported in the manuscript.
 
@@ -19,7 +23,7 @@ The code also includes an optional OpenAI-client backend (`backend="openai"`) fo
 ## Repository contents
 
 ```
-SDOH-LLM-analysis-main/
+sdoh-llm-clinical-notes/
 ├── README.md                          # This file
 ├── LICENSE                            # MIT License
 ├── requirements.txt                   # Python dependencies
@@ -66,10 +70,12 @@ We developed and validated an LLM-based framework for extracting five SDOH domai
 | Food Insecurity | Presence, Absence |
 | Physical Activity | Active, Inactive |
 
+The final dataset contained **97 patients and 1,151 notes**. Of 100 sampled patients, three had no qualifying notes. All three cohorts came from one health system. Notes were selected from the year before and after questionnaire completion.
+
 ### Two-phase design
 
 - **Phase 1 (Development):** Batch 1 (19 patients, 191 notes) — five models compared; GPT-4.1 selected
-- **Phase 2 (Validation):** Batches 2--5 (78 patients, 962 notes) — GPT-4.1 independently validated
+- **Phase 2 (Validation):** Batches 2--5 (78 patients, 960 notes) — GPT-4.1 evaluated on held-out internal validation batches
 
 ### Models evaluated (Batch 1, via Penn Medicine Databricks)
 
@@ -85,8 +91,16 @@ We developed and validated an LLM-based framework for extracting five SDOH domai
 
 - Note-level accuracy: 0.94 +/- 0.01 (mean +/- SD across batches)
 - Patient-level accuracy: 0.88 +/- 0.04
-- 284 note-level errors and 56 patient-level errors clinician-validated
-- Documented vs reported SDOH agreement: kappa 0.17--0.52
+- 284 note-level mismatches across 4,800 classifications and 45 patient-level mismatches across 390 classifications were clinician-reviewed
+- Mean note-level kappa: 0.70; mean patient-level kappa: 0.69
+- Incorrect inference: 164/284 note-level mismatches (57.7%) and 22/45 patient-level mismatches (48.9%)
+- Clinician-documented vs patient-reported SDOH agreement: kappa 0.17--0.52; agreement rates 58.8%--78.4%
+
+Accuracy was measured against human annotations of clinical documentation, not patient questionnaires. Accuracy means and SDs were calculated across validation batches. Overall kappa was the mean of the five domain-specific values. Mismatches included reasonable disagreements and reference-standard issues, as well as model errors.
+
+For patient-level inference, notes were concatenated in source-data row order with `===== NEW NOTE =====` delimiters. The model assigned one label per domain from the combined text; labels were not determined by majority vote.
+
+Financial toxicity and food insecurity were often patient-reported but absent from clinical documentation. Performance also varied by domain. Few positive food-insecurity examples limited interpretation of its high accuracy. The study was retrospective and used one health system; external and prospective validation remain needed.
 
 See `docs/study_design.md` for full details.
 
@@ -102,12 +116,12 @@ pip install -r requirements.txt
 
 For Databricks Model Serving (as used in the study):
 ```bash
-pip install mlflow>=2.0.0
+pip install "mlflow>=2.0.0"
 ```
 
 For direct OpenAI API use (optional, not used in the study):
 ```bash
-pip install openai>=1.0.0
+pip install --upgrade openai
 ```
 
 ---
@@ -133,14 +147,18 @@ python scripts/run_sdoh_inference.py \
 # See sdoh_analysis/processor.py for SDOHProcessor(config, backend="databricks")
 ```
 
+The command above writes filled prompts to an `output` column. It does not produce classification labels. The CLI's `--use-api` option uses the direct OpenAI backend; it does not select Databricks. Use `SDOHProcessor(config, backend="databricks")` for Databricks inference.
+
 ### 3. Evaluate results
 
 ```bash
 python scripts/evaluate_results.py \
-    --predictions results/output.csv \
+    --predictions results/predictions.csv \
     --gold data/gold_standard.csv \
     --merge-key record_id
 ```
+
+The evaluator requires a wide prediction CSV with `record_id` and domain columns such as `Employment` and `Financial_Toxicity`. Gold-standard columns use display names such as `Employment` and `Financial Toxicity`. The inference CLI's raw `output` column must be parsed and reshaped before evaluation. `SDOHProcessor.process_notes()` returns the wide prediction format.
 
 ### 4. Programmatic use
 
@@ -176,12 +194,11 @@ The final prompts are stored in `prompts/sdoh_prompts.json`. Details of the iter
 - **Per-class precision, recall, F1** -- for rare-category assessment
 - **McNemar's test** -- statistical comparison of paired model predictions
 
-### Performance thresholds
+### Study performance thresholds
 
-| Level | Accuracy | Kappa |
-|---|---|---|
-| Clinical deployment | >= 0.90 | >= 0.80 |
-| Research-acceptable | >= 0.80 | >= 0.60 |
+The published Methods defined performance thresholds as **accuracy >= 0.80** and **Cohen's kappa >= 0.60**. These benchmarks do not establish readiness for clinical deployment.
+
+The current code also contains a `clinical_deployment` threshold label. That label is a repository convention, not a deployment criterion validated by this study.
 
 ---
 
@@ -214,18 +231,36 @@ All validation errors were clinician-reviewed and categorised into the following
 
 ```bibtex
 @article{huang_vurgun_2026_sdoh_llm,
-  title   = {Large Language Models to Define Social Determinants of Health
-             from Patient-Reported vs. Clinician-Documented Measures},
+  title   = {Extraction of Social Determinants of Health From Patient-Reported and Clinician-Documented Measures Using Large Language Models: Algorithm Development and Validation},
   author  = {Huang, Anran and Vurgun, Ugurcan and Thompson, Anthony and
              Kuo, Patty and Ye, Maxwell and Batugo, Ashley and
-             Smith, Amanda M. and Xia, Congying and Mowery, Danielle and
+             Smith, Amanda M and Xia, Congying and Mowery, Danielle and
              Ky, Bonnie},
+  journal = {JMIR Medical Informatics},
   year    = {2026},
-  institution = {University of Pennsylvania}
+  volume  = {14},
+  pages   = {e99147},
+  doi     = {10.2196/99147},
+  url     = {https://medinform.jmir.org/2026/1/e99147}
 }
 ```
 
 ---
+
+## Data availability
+
+Clinical notes, patient questionnaires, and patient-level study data are not publicly available because they contain protected health information and are subject to institutional sharing restrictions.
+
+## Repository alignment with the publication
+
+The study results above follow the final published paper. Some companion files still contain prepublication values:
+
+- `docs/study_design.md`: validation notes should be 960, total notes 1,151, note-level kappa 0.70, and patient-level mismatches 45. Its patient-level error percentages also require updating from published Table 4.
+- `sdoh_analysis/config.py`: batch 3 should contain 266 notes and batch 5 should contain 250 notes. The current values are 267 and 251.
+- Model identity requires verification: the paper names GPT-o3, while the configuration uses `openai-o3-mini-chat`. A deployment name alone does not establish the underlying model version.
+- Inference settings require verification: the paper's patient-level context-length analysis describes 8,192 requested output tokens. The current GPT-4.1 configuration uses 4,000.
+
+These differences should be reconciled against the original run records before using the repository for exact reproduction.
 
 ## License
 
@@ -235,4 +270,4 @@ MIT License. See [LICENSE](LICENSE).
 
 ## Acknowledgements
 
-We thank the Penn Data and Analytics Center of Excellence (PennDnA) for computing support and the National Heart, Lung, and Blood Institute for research funding (K24-HL167127-01A1).
+We thank the Penn Data and Analytics Center of Excellence (PennDnA) for computing support. Funding was provided by the National Heart, Lung, and Blood Institute (K24HL167127 and R01HL118018; Bonnie Ky) and the American Heart Association Strategically Focused Research Network in Cardio-Oncology Disparities (869105 and 849569; Bonnie Ky).
