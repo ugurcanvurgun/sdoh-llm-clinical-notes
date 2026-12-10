@@ -29,6 +29,10 @@ sdoh-llm-clinical-notes/
 ├── requirements.txt                   # Python dependencies
 ├── .gitignore
 │
+├── tests/                            # Offline regression tests
+├── requirements-tested.txt           # Tested analysis package versions
+├── CHANGELOG.md
+│
 ├── prompts/
 │   └── sdoh_prompts.json              # Prompt templates for all 5 SDOH domains
 │
@@ -42,6 +46,7 @@ sdoh-llm-clinical-notes/
 │
 ├── scripts/
 │   ├── run_sdoh_inference.py          # CLI script: run inference on a CSV of notes
+│   ├── parse_predictions.py           # Parse raw responses into domain columns
 │   ├── evaluate_results.py            # CLI script: evaluate predictions vs gold standard
 │   └── prepare_prompts.py             # CLI script: list or preview prompt templates
 │
@@ -149,7 +154,15 @@ python scripts/run_sdoh_inference.py \
 
 The command above writes filled prompts to an `output` column. It does not produce classification labels. The CLI's `--use-api` option uses the direct OpenAI backend; it does not select Databricks. Use `SDOHProcessor(config, backend="databricks")` for Databricks inference.
 
-### 3. Evaluate results
+### 3. Parse model responses and evaluate
+
+After live inference, convert the raw output to domain columns. Do not use dry-run prompts as predictions.
+
+```bash
+python scripts/parse_predictions.py --input results/output.csv --output results/predictions.csv
+```
+
+For several domains, pass multiple raw files after `--input`. All files must be from the same model. Parsing failures remain explicit and evaluation rejects them.
 
 ```bash
 python scripts/evaluate_results.py \
@@ -159,6 +172,16 @@ python scripts/evaluate_results.py \
 ```
 
 The evaluator requires a wide prediction CSV with `record_id` and domain columns such as `Employment` and `Financial_Toxicity`. Gold-standard columns use display names such as `Employment` and `Financial Toxicity`. The inference CLI's raw `output` column must be parsed and reshaped before evaluation. `SDOHProcessor.process_notes()` returns the wide prediction format.
+
+For a study-style summary, supply all five domains and a `batch` column in the reference CSV:
+
+```bash
+python scripts/evaluate_results.py --predictions results/predictions.csv \
+    --gold data/gold_standard.csv --batch-column batch --sd-ddof 0 \
+    --output results/validation_summary.json
+```
+
+Undefined kappas are exported as JSON `null`. The SD convention is explicit; verify it against original analysis records before comparing rounded published SDs.
 
 ### 4. Programmatic use
 
@@ -182,7 +205,7 @@ Each prompt follows a four-component structure refined through iterative error a
 3. **Domain-specific rules** -- inclusion/exclusion criteria condensed from the annotation guideline
 4. **Output format** -- requires both a classification label and a supporting rationale
 
-The final prompts are stored in `prompts/sdoh_prompts.json`. Details of the iterative refinement process are described in the Methods section of the manuscript and in `docs/adaptation_notes.md`.
+The final prompts are transcribed from the published appendix in `prompts/sdoh_prompts.json`. See [prompt provenance](docs/prompt_provenance.md). Details of the iterative refinement process are described in the Methods section of the manuscript and in `docs/adaptation_notes.md`.
 
 ---
 
@@ -198,7 +221,7 @@ The final prompts are stored in `prompts/sdoh_prompts.json`. Details of the iter
 
 The published Methods defined performance thresholds as **accuracy >= 0.80** and **Cohen's kappa >= 0.60**. These benchmarks do not establish readiness for clinical deployment.
 
-The current code also contains a `clinical_deployment` threshold label. That label is a repository convention, not a deployment criterion validated by this study.
+The code reports `meets_study_benchmark`, `below_study_benchmark`, or `undefined`. None is a clinical deployment decision.
 
 ---
 
@@ -223,7 +246,7 @@ All validation errors were clinician-reviewed and categorised into the following
 
 - Python 3.9
 - scikit-learn 1.6.1, pandas 2.3.3, matplotlib 3.9.4, seaborn 0.13.2, scipy
-- LLM inference: Databricks Model Serving on the Penn Medicine Databricks platform, temperature 0.1 (where supported)
+- LLM inference: Databricks Model Serving on the Penn Medicine Databricks platform, temperature 0.1 (where supported in the published study)
 
 ---
 
@@ -251,23 +274,28 @@ All validation errors were clinician-reviewed and categorised into the following
 
 Clinical notes, patient questionnaires, and patient-level study data are not publicly available because they contain protected health information and are subject to institutional sharing restrictions.
 
-## Repository alignment with the publication
+## Reproducibility and verification
 
-The study results above follow the final published paper. Some companion files still contain prepublication values:
+The published numbers and final appendix prompts have been updated. Confirmed code defects have been corrected and covered by synthetic regression tests. See [CHANGELOG.md](CHANGELOG.md) and [verification notes](docs/verification_notes.md).
 
-- `docs/study_design.md`: validation notes should be 960, total notes 1,151, note-level kappa 0.70, and patient-level mismatches 45. Its patient-level error percentages also require updating from published Table 4.
-- `sdoh_analysis/config.py`: batch 3 should contain 266 notes and batch 5 should contain 250 notes. The current values are 267 and 251.
-- Model identity requires verification: the paper names GPT-o3, while the configuration uses `openai-o3-mini-chat`. A deployment name alone does not establish the underlying model version.
-- Inference settings require verification: the paper's patient-level context-length analysis describes 8,192 requested output tokens. The current GPT-4.1 configuration uses 4,000.
+The original Databricks model identity, historical token settings, and SD convention still require original run records. This package does not claim to reproduce the clinical results without those records and the protected dataset.
 
-These differences should be reconciled against the original run records before using the repository for exact reproduction.
+Run the offline checks from the repository root:
+
+```bash
+python -m unittest discover -s tests -v
+python examples/example_usage.py
+```
+
+`requirements-tested.txt` pins the six analysis packages used for these checks with Python 3.10.12. It is a tested analysis baseline, not the original study environment or a complete transitive lockfile. Live model endpoints were not called.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+Code: MIT License. See [LICENSE](LICENSE). Published prompt text: CC BY 4.0; see [attribution](docs/prompt_provenance.md).
 
 ---
 
 ## Acknowledgements
 
 We thank the Penn Data and Analytics Center of Excellence (PennDnA) for computing support. Funding was provided by the National Heart, Lung, and Blood Institute (K24HL167127 and R01HL118018; Bonnie Ky) and the American Heart Association Strategically Focused Research Network in Cardio-Oncology Disparities (869105 and 849569; Bonnie Ky).
+

@@ -3,9 +3,9 @@ sdoh_analysis — Modular pipeline for Social Determinants of Health
 classification from clinical notes using Large Language Models.
 
 Companion code for:
-  Huang, Vurgun et al. "Large Language Models to Define Social
-  Determinants of Health from Patient-Reported vs. Clinician-Documented
-  Measures"
+  Huang, Vurgun et al. "Extraction of Social Determinants of Health From
+  Patient-Reported and Clinician-Documented Measures Using Large Language
+  Models: Algorithm Development and Validation". doi:10.2196/99147
 """
 
 from .config import (
@@ -22,7 +22,7 @@ from .prompts import fill_prompt, get_prompt, load_prompts
 from .processor import SDOHProcessor
 from .visualizer import SDOHVisualizer
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 __all__ = [
     "BATCH_STRUCTURE",
     "MODEL_CONFIGS",
@@ -38,3 +38,4 @@ __all__ = [
     "get_prompt",
     "load_prompts",
 ]
+

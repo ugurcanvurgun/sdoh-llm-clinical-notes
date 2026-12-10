@@ -63,14 +63,14 @@ class SDOHVisualizer:
         _MAP = {
             "openai-gpt-4-1": "GPT-4.1",
             "openai-gpt-4o-mini-chat": "GPT-4o-mini",
-            "openai-o3-mini-chat": "GPT-o3",
+            "openai-o3-mini-chat": "Unverified o3 endpoint",
             "openai-gpt-5": "GPT-5",
             "openai-gpt-5-mini": "GPT-5-mini",
         }
         return _MAP.get(model, model.replace("openai-", "").replace("-chat", ""))
 
     # ------------------------------------------------------------------
-    # Model comparison bar chart (Figure 3A style)
+    # Model comparison bar chart (Figure 2A style)
     # ------------------------------------------------------------------
 
     def model_comparison_bar(
@@ -94,10 +94,8 @@ class SDOHVisualizer:
         ax.bar(x - w / 2, note_acc, w, label="Note-Level", alpha=0.85)
         ax.bar(x + w / 2, pat_acc, w, label="Patient-Level", alpha=0.85)
 
-        cd = PERFORMANCE_THRESHOLDS["clinical_deployment"]["accuracy"]
-        ra = PERFORMANCE_THRESHOLDS["research_acceptable"]["accuracy"]
-        ax.axhline(cd, color="red", ls="-", lw=1, label=f"Clinical ({cd})")
-        ax.axhline(ra, color="orange", ls="--", lw=1, label=f"Research ({ra})")
+        ra = PERFORMANCE_THRESHOLDS["study_benchmark"]["accuracy"]
+        ax.axhline(ra, color="orange", ls="--", lw=1, label=f"Study benchmark ({ra})")
 
         ax.set_xticks(x)
         ax.set_xticklabels([self._short(m) for m in models], rotation=30, ha="right")
@@ -110,7 +108,7 @@ class SDOHVisualizer:
         return self._save(fig, filename)
 
     # ------------------------------------------------------------------
-    # Accuracy heatmap (Figure 3B style)
+    # Accuracy heatmap (Figure 2B style)
     # ------------------------------------------------------------------
 
     def accuracy_heatmap(
@@ -140,7 +138,7 @@ class SDOHVisualizer:
         return self._save(fig, filename)
 
     # ------------------------------------------------------------------
-    # Validation consistency (Figure 4A style)
+    # Validation consistency (Figure 3A style)
     # ------------------------------------------------------------------
 
     def validation_consistency(
@@ -165,9 +163,7 @@ class SDOHVisualizer:
             vals = [batch_domain_acc[b].get(d, 0) for d in domains]
             ax.bar(x + i * w, vals, w, label=f"Batch {b}", alpha=0.85)
 
-        cd = PERFORMANCE_THRESHOLDS["clinical_deployment"]["accuracy"]
-        ra = PERFORMANCE_THRESHOLDS["research_acceptable"]["accuracy"]
-        ax.axhline(cd, color="red", ls="-", lw=1)
+        ra = PERFORMANCE_THRESHOLDS["study_benchmark"]["accuracy"]
         ax.axhline(ra, color="orange", ls="--", lw=1)
 
         ax.set_xticks(x + w * (len(batches) - 1) / 2)
@@ -181,7 +177,7 @@ class SDOHVisualizer:
         return self._save(fig, filename)
 
     # ------------------------------------------------------------------
-    # Note vs Patient bar chart (Figure 4B style)
+    # Note vs Patient bar chart (Figure 3B style)
     # ------------------------------------------------------------------
 
     def note_vs_patient(
@@ -189,14 +185,18 @@ class SDOHVisualizer:
         domain_note: Dict[str, float],
         domain_patient: Dict[str, float],
         filename: str = "note_vs_patient",
+        *, note_sd: Optional[Dict[str, float]] = None,
+        patient_sd: Optional[Dict[str, float]] = None,
     ) -> str:
         """Side-by-side bars comparing note-level and patient-level accuracy."""
         domains = list(domain_note.keys())
         fig, ax = plt.subplots(figsize=(8, 5))
         x = np.arange(len(domains))
         w = 0.35
-        ax.bar(x - w / 2, [domain_note[d] for d in domains], w, label="Note-Level")
-        ax.bar(x + w / 2, [domain_patient[d] for d in domains], w, label="Patient-Level")
+        ax.bar(x - w / 2, [domain_note[d] for d in domains], w, label="Note-Level",
+               yerr=None if note_sd is None else [note_sd[d] for d in domains], capsize=3)
+        ax.bar(x + w / 2, [domain_patient[d] for d in domains], w, label="Patient-Level",
+               yerr=None if patient_sd is None else [patient_sd[d] for d in domains], capsize=3)
         ax.set_xticks(x)
         ax.set_xticklabels(domains, rotation=30, ha="right")
         ax.set_ylabel("Accuracy")
@@ -207,7 +207,7 @@ class SDOHVisualizer:
         return self._save(fig, filename)
 
     # ------------------------------------------------------------------
-    # Error type pie / donut (Figure 5 style)
+    # Error type pie / donut (additional visualization)
     # ------------------------------------------------------------------
 
     def error_pie(
@@ -234,7 +234,7 @@ class SDOHVisualizer:
         return self._save(fig, filename)
 
     # ------------------------------------------------------------------
-    # Documented vs Reported (Figure 6 style)
+    # Documented vs Reported (additional visualization)
     # ------------------------------------------------------------------
 
     def documented_vs_reported(
@@ -259,15 +259,15 @@ class SDOHVisualizer:
 
         # Kappa with bands
         colors_k = ["#d73027", "#fc8d59", "#fee08b", "#d9ef8b", "#91cf60", "#1a9850"]
-        bands = [(0, 0.0), (0, 0.20), (0.20, 0.40), (0.40, 0.60), (0.60, 0.80), (0.80, 1.0)]
+        bands = [(-1, 0.0), (0, 0.20), (0.20, 0.40), (0.40, 0.60), (0.60, 0.80), (0.80, 1.0)]
         band_labels = ["Poor", "Slight", "Fair", "Moderate", "Substantial", "Almost Perfect"]
         for (lo, hi), c, lbl in zip(bands, colors_k, band_labels):
-            ax2.axhspan(lo, hi, alpha=0.15, color=c, label=lbl)
+            ax2.axvspan(lo, hi, alpha=0.15, color=c, label=lbl)
 
         ax2.barh(domains, kappas, color="darkorange", alpha=0.85)
         ax2.set_xlabel("Cohen's κ")
         ax2.set_title("Cohen's Kappa")
-        ax2.set_xlim(0, 1.0)
+        ax2.set_xlim(min(0, min(kappas) - 0.05), 1.1)
         for i, v in enumerate(kappas):
             ax2.text(v + 0.02, i, f"{v:.2f}", va="center")
 
@@ -279,7 +279,7 @@ class SDOHVisualizer:
         return self._save(fig, filename)
 
     # ------------------------------------------------------------------
-    # IAA figure (Figure 2 style)
+    # IAA figure (Figure 1 style)
     # ------------------------------------------------------------------
 
     def iaa_bar(
@@ -295,24 +295,22 @@ class SDOHVisualizer:
         iaa_data : {domain: {"absolute_match_rate": …, "kappa"|"positive_specific_agreement": …}}
         """
         domains = list(iaa_data.keys())
-        amr = [iaa_data[d]["absolute_match_rate"] * 100 for d in domains]
+        amr = [iaa_data[d]["absolute_match_rate"] for d in domains]
         metric2_key = "kappa" if level == "note" else "positive_specific_agreement"
         metric2_label = "Cohen's κ" if level == "note" else "Positive Specific Agreement"
         metric2 = [iaa_data[d].get(metric2_key, 0) for d in domains]
-        if level != "note":
-            metric2 = [v * 100 for v in metric2]
 
         fig, ax = plt.subplots(figsize=(8, 5))
         x = np.arange(len(domains))
         w = 0.35
-        ax.bar(x - w / 2, amr, w, label="Absolute Match Rate (%)")
-        ax.bar(x + w / 2, metric2, w, label=metric2_label + (" (%)" if level != "note" else ""))
+        ax.bar(x - w / 2, amr, w, label="Agreement proportion")
+        ax.bar(x + w / 2, metric2, w, label=metric2_label)
 
-        ax.axhline(80, color="red", ls="--", lw=1, label="80% threshold")
         ax.set_xticks(x)
         ax.set_xticklabels(domains, rotation=30, ha="right")
-        ax.set_ylabel("%" if level != "note" else "Score / %")
+        ax.set_ylabel("Proportion / Cohen’s κ (unitless)")
         ax.set_title(f"Inter-Annotator Agreement — {level.title()}-Level")
-        ax.legend()
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.30), ncol=2)
         ax.grid(axis="y", alpha=0.3)
         return self._save(fig, filename)
+

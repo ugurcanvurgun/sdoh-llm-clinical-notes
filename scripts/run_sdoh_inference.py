@@ -35,6 +35,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "Moderate_Severe_Distress, Food_Insecurity, Physical_Activity)")
     p.add_argument("--use-api", action="store_true", help="Call OpenAI API (requires OPENAI_API_KEY)")
     p.add_argument("--model", default="gpt-4.1", help="Model name for API inference")
+    p.add_argument("--temperature", type=float, default=None)
+    p.add_argument("--max-output-tokens", type=int, default=None)
     return p
 
 
@@ -51,10 +53,12 @@ def read_input(path: Path) -> list[dict]:
     missing = required - set(reader.fieldnames or [])
     if missing:
         raise ValueError(f"Missing columns: {sorted(missing)}")
+    if len({r["record_id"] for r in rows}) != len(rows) or any(not r["record_id"] for r in rows):
+        raise ValueError("record_id must be nonempty and unique")
     return rows
 
 
-def call_openai(prompt: str, model: str) -> str:
+def call_openai(prompt: str, model: str, temperature=None, max_output_tokens=None) -> str:
     try:
         from openai import OpenAI
     except ImportError as exc:
@@ -63,7 +67,12 @@ def call_openai(prompt: str, model: str) -> str:
     if not key:
         raise RuntimeError("OPENAI_API_KEY not set")
     client = OpenAI(api_key=key)
-    resp = client.responses.create(model=model, input=prompt)
+    kwargs = {"model": model, "input": prompt}
+    if temperature is not None:
+        kwargs["temperature"] = temperature
+    if max_output_tokens is not None:
+        kwargs["max_output_tokens"] = max_output_tokens
+    resp = client.responses.create(**kwargs)
     return resp.output_text.strip()
 
 
@@ -83,18 +92,19 @@ def main() -> int:
     results = []
     for i, row in enumerate(rows):
         prompt = template.format(text=row["note_text"])
-        output = call_openai(prompt, args.model) if args.use_api else prompt
+        output = call_openai(prompt, args.model, args.temperature, args.max_output_tokens) if args.use_api else prompt
         results.append({
             "record_id": row["record_id"],
             "domain": args.domain,
             "model": args.model,
             "output": output,
+            "status": "ok" if args.use_api else "dry_run",
         })
         if (i + 1) % 25 == 0:
             print(f"  Processed {i + 1}/{len(rows)} …")
 
     with out_path.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["record_id", "domain", "model", "output"])
+        writer = csv.DictWriter(f, fieldnames=["record_id", "domain", "model", "output", "status"])
         writer.writeheader()
         writer.writerows(results)
 
@@ -104,3 +114,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
